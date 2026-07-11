@@ -1,0 +1,160 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// ── Users & Auth ─────────────────────────────────────────────────
+
+model User {
+  id           String        @id @default(cuid())
+  email        String        @unique
+  name         String
+  passwordHash String
+  role         Role          @default(MEMBER)
+  workspaceId  String
+  workspace    Workspace     @relation(fields: [workspaceId], references: [id])
+  createdAt    DateTime      @default(now())
+  updatedAt    DateTime      @updatedAt
+
+  @@index([workspaceId])
+}
+
+model Workspace {
+  id          String       @id @default(cuid())
+  name        String
+  slug        String       @unique
+  users       User[]
+  workflows   Workflow[]
+  credentials Credential[]
+  createdAt   DateTime     @default(now())
+  updatedAt   DateTime     @updatedAt
+}
+
+enum Role {
+  OWNER
+  ADMIN
+  MEMBER
+  VIEWER
+}
+
+// ── Workflows ────────────────────────────────────────────────────
+
+model Workflow {
+  id          String          @id @default(cuid())
+  name        String
+  description String?
+  status      WorkflowStatus  @default(DRAFT)
+  definition  Json            // WorkflowDefinition (nodes + edges)
+  settings    Json?           // WorkflowSettings
+  tags        String[]
+  workspaceId String
+  workspace   Workspace       @relation(fields: [workspaceId], references: [id])
+  executions  Execution[]
+  triggers    Trigger[]
+  createdAt   DateTime        @default(now())
+  updatedAt   DateTime        @updatedAt
+
+  @@index([workspaceId, status])
+}
+
+enum WorkflowStatus {
+  ACTIVE
+  INACTIVE
+  DRAFT
+}
+
+// ── Triggers ─────────────────────────────────────────────────────
+
+model Trigger {
+  id          String      @id @default(cuid())
+  workflowId  String
+  workflow    Workflow    @relation(fields: [workflowId], references: [id], onDelete: Cascade)
+  type        TriggerType
+  config      Json        // cron expression, webhook path, etc.
+  isActive    Boolean     @default(true)
+  lastFiredAt DateTime?
+  createdAt   DateTime    @default(now())
+  updatedAt   DateTime    @updatedAt
+
+  @@index([workflowId])
+}
+
+enum TriggerType {
+  WEBHOOK
+  CRON
+  MANUAL
+  EVENT
+  POLLING
+}
+
+// ── Executions ───────────────────────────────────────────────────
+
+model Execution {
+  id          String          @id @default(cuid())
+  workflowId  String
+  workflow    Workflow        @relation(fields: [workflowId], references: [id])
+  status      ExecutionStatus @default(PENDING)
+  triggerType TriggerType
+  mode        ExecutionMode   @default(PRODUCTION)
+  inputData   Json?
+  outputData  Json?
+  nodeData    Json?           // Per-node execution results
+  error       Json?
+  startedAt   DateTime        @default(now())
+  finishedAt  DateTime?
+  durationMs  Int?
+  createdAt   DateTime        @default(now())
+
+  @@index([workflowId, status])
+  @@index([startedAt])
+}
+
+enum ExecutionStatus {
+  PENDING
+  RUNNING
+  SUCCESS
+  FAILED
+  CANCELLED
+  TIMEOUT
+}
+
+enum ExecutionMode {
+  PRODUCTION
+  TEST
+}
+
+// ── Credentials ──────────────────────────────────────────────────
+
+model Credential {
+  id          String     @id @default(cuid())
+  name        String
+  type        String     // 'httpAuth', 'oauth2', 'apiKey', etc.
+  data        String     // AES-256 encrypted JSON
+  workspaceId String
+  workspace   Workspace  @relation(fields: [workspaceId], references: [id])
+  createdAt   DateTime   @default(now())
+  updatedAt   DateTime   @updatedAt
+
+  @@unique([workspaceId, name])
+  @@index([workspaceId])
+}
+
+// ── Node Registry ────────────────────────────────────────────────
+
+model NodeDefinition {
+  id          String   @id @default(cuid())
+  type        String   @unique   // 'action.http'
+  name        String
+  description String
+  category    String
+  version     Int      @default(1)
+  definition  Json     // Full NodeDefinition JSON
+  isBuiltin   Boolean  @default(false)
+  isActive    Boolean  @default(true)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+}

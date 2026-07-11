@@ -1,0 +1,85 @@
+version: '3.9'
+
+services:
+  # ── PostgreSQL ──────────────────────────────────────
+  postgres:
+    image: postgres:16-alpine
+    container_name: m9m_postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: m9m
+      POSTGRES_PASSWORD: m9m_secret
+      POSTGRES_DB: m9m_db
+    ports:
+      - '5432:5432'
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U m9m -d m9m_db']
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # ── Redis ───────────────────────────────────────────
+  redis:
+    image: redis:7-alpine
+    container_name: m9m_redis
+    restart: unless-stopped
+    command: redis-server --appendonly yes
+    ports:
+      - '6379:6379'
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ['CMD', 'redis-cli', 'ping']
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # ── MinIO (S3-compatible) ───────────────────────────
+  minio:
+    image: minio/minio:latest
+    container_name: m9m_minio
+    restart: unless-stopped
+    command: server /data --console-address ":9001"
+    environment:
+      MINIO_ROOT_USER: m9m_access
+      MINIO_ROOT_PASSWORD: m9m_secret_key
+    ports:
+      - '9000:9000'
+      - '9001:9001'
+    volumes:
+      - minio_data:/data
+    healthcheck:
+      test: ['CMD', 'curl', '-f', 'http://localhost:9000/minio/health/live']
+      interval: 30s
+      timeout: 10s
+      retries: 3
+
+  # ── RedisInsight (Dev UI) ───────────────────────────
+  redis-insight:
+    image: redislabs/redisinsight:latest
+    container_name: m9m_redis_insight
+    restart: unless-stopped
+    ports:
+      - '8001:8001'
+    profiles:
+      - tools
+
+  # ── pgAdmin (Dev UI) ────────────────────────────────
+  pgadmin:
+    image: dpage/pgadmin4:latest
+    container_name: m9m_pgadmin
+    restart: unless-stopped
+    environment:
+      PGADMIN_DEFAULT_EMAIL: admin@m9m.dev
+      PGADMIN_DEFAULT_PASSWORD: admin
+    ports:
+      - '5050:80'
+    profiles:
+      - tools
+
+volumes:
+  postgres_data:
+  redis_data:
+  minio_data:

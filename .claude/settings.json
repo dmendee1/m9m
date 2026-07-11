@@ -1,0 +1,16 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(pnpm typecheck *)",
+      "Bash(pnpm build *)",
+      "Bash(pnpm --filter @m9m/api build)",
+      "Bash(pnpm --filter @m9m/web build)",
+      "Bash(pnpm --filter @m9m/api typecheck)",
+      "Bash(pnpm --filter @m9m/worker typecheck)",
+      "Bash(pnpm --filter @m9m/web typecheck)",
+      "Bash(pnpm --filter @m9m/worker build)",
+      "Bash(pnpm --filter @m9m/workflow-runtime build)",
+      "Bash(node -e ' *)"
+    ]
+  }
+}

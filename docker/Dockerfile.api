@@ -1,0 +1,25 @@
+FROM node:20-alpine AS base
+RUN npm install -g pnpm@9
+WORKDIR /app
+
+FROM base AS deps
+COPY package.json pnpm-workspace.yaml ./
+COPY apps/api/package.json ./apps/api/
+COPY packages/shared-types/package.json ./packages/shared-types/
+COPY packages/database/package.json ./packages/database/
+COPY packages/node-sdk/package.json ./packages/node-sdk/
+COPY packages/workflow-runtime/package.json ./packages/workflow-runtime/
+RUN pnpm install --frozen-lockfile
+
+FROM deps AS build
+COPY . .
+RUN pnpm --filter @m9m/database generate
+RUN pnpm --filter @m9m/api build
+
+FROM base AS production
+ENV NODE_ENV=production
+COPY --from=build /app/apps/api/dist ./apps/api/dist
+COPY --from=build /app/node_modules ./node_modules
+COPY --from=build /app/apps/api/node_modules ./apps/api/node_modules
+EXPOSE 3000
+CMD ["node", "apps/api/dist/main.js"]
